@@ -48,6 +48,7 @@ private val Sky = Color(0xFFEAF4FF)
 private val Muted = Color(0xFF627D98)
 
 data class RainPoint(val time: String, val amount: Double)
+data class NearbyForecast(val label: String, val distanceKm: Double, val probability: Int, val rainMm: Double, val temperature: Int, val wind: Int)
 data class Weather(
     val place: String, val temp: Int, val feels: Int, val humidity: Int,
     val wind: Int, val cloud: Int, val currentRain: Double,
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun WeatherScreen(context: Context) {
     var weather by remember { mutableStateOf<Weather?>(null) }
+    var nearby by remember { mutableStateOf<List<NearbyForecast>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var place by remember { mutableStateOf("Lokasi Anda") }
@@ -91,6 +93,7 @@ private fun WeatherScreen(context: Context) {
             context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putString("place", place).putString("lat", lat.toString()).putString("lon", lon.toString()).apply()
             try {
                 weather = withContext(Dispatchers.IO) { WeatherApi.load(lat, lon, place) }
+                nearby = withContext(Dispatchers.IO) { WeatherApi.loadNearby(lat, lon) }
                 weather?.let { showRainNotification(context, it); showHeatNotification(context, it) }
             } catch (e: Exception) { error = "Tidak dapat memuat cuaca. Periksa internet lalu coba lagi." }
             loading = false
@@ -189,6 +192,44 @@ private fun WeatherScreen(context: Context) {
                     }
                 }
                 item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("PETA POTENSI HUJAN DI SEKITAR", color = Navy, fontWeight = FontWeight.Bold)
+                        Text("Pantauan 25 titik dalam radius sekitar 6 km dari lokasi Anda. Pilih titik untuk melihat peluang hujan, curah hujan, suhu, dan angin.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        if (nearby.isEmpty()) {
+                            Text("Data wilayah sekitar belum tersedia. Tekan Perbarui cuaca.", color = Muted)
+                        } else {
+                            nearby.chunked(5).forEach { rowPoints ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    rowPoints.forEach { point ->
+                                        val riskColor = when {
+                                            point.probability >= 70 || point.rainMm >= 1.0 -> Color(0xFFFFD9D2)
+                                            point.probability >= 40 || point.rainMm > 0.1 -> Color(0xFFFFEFC2)
+                                            else -> Color(0xFFDDF3E5)
+                                        }
+                                        Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = riskColor), shape = RoundedCornerShape(12.dp)) {
+                                            Column(modifier = Modifier.padding(vertical = 9.dp, horizontal = 3.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(point.label, color = Navy, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                Text("${point.probability}%", color = Navy, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                                Text("${"%.1f".format(point.rainMm)} mm", color = Navy, style = MaterialTheme.typography.labelSmall)
+                                                Text("${point.temperature}°", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("🟢 Rendah", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                Text("🟡 Sedang", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                Text("🔴 Tinggi", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            nearby.maxByOrNull { maxOf(it.probability.toDouble(), it.rainMm * 20) }?.let {
+                                Text("Titik paling berpotensi: ${it.label} • peluang ${it.probability}% • ${"%.1f".format(it.rainMm)} mm", color = Navy, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text("Setiap kotak mewakili titik prakiraan model, bukan batas administrasi atau pengamatan radar. Jarak antar titik sekitar 3 km; cakupan efektif dapat berubah mengikuti resolusi model.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                item {
                     Text("POTENSI PANAS 1 JAM KE DEPAN", color = Navy, fontWeight = FontWeight.Bold)
                     Card(colors = CardDefaults.cardColors(containerColor = if (w.heatRisk == "Tinggi" || w.heatRisk == "Ekstrem") Color(0xFFFFF0E8) else Color(0xFFFFF8E7)), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -269,6 +310,52 @@ internal object WeatherApi {
             current.optInt("cloud_cover"), current.optDouble("precipitation"), next, nextAmount, prob,
             points, SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date()), warning, uv, heatTemp.toInt(), heatFeels.toInt(), heatRisk)
     }
+    fun loadNearby(centerLat: Double, centerLon: Double): List<NearbyForecast> {
+        // 5x5 grid, approximately 3 km between points, centered on the user's location.
+        val labels = listOf(
+            "Barat Laut", "Utara", "Utara", "Utara", "Timur Laut",
+            "Barat", "Barat Laut", "Utara", "Timur Laut", "Timur",
+            "Barat", "Barat", "Anda", "Timur", "Timur",
+            "Barat Daya", "Barat", "Selatan", "Timur", "Tenggara",
+            "Barat Daya", "Selatan", "Selatan", "Selatan", "Tenggara"
+        )
+        val coords = mutableListOf<Pair<Double, Double>>()
+        for (row in -2..2) for (col in -2..2) {
+            val dLat = row * 0.027
+            val dLon = col * 0.027 / kotlin.math.cos(Math.toRadians(centerLat)).coerceAtLeast(0.2)
+            coords.add((centerLat + dLat) to (centerLon + dLon))
+        }
+        val latitudes = coords.joinToString(",") { "%.5f".format(Locale.US, it.first) }
+        val longitudes = coords.joinToString(",") { "%.5f".format(Locale.US, it.second) }
+        val query = "latitude=$latitudes&longitude=$longitudes&current=temperature_2m,wind_speed_10m,precipitation&hourly=precipitation_probability,precipitation&forecast_hours=3&timezone=auto"
+        val locations = org.json.JSONArray(get("https://api.open-meteo.com/v1/forecast?$query"))
+        val output = mutableListOf<NearbyForecast>()
+        for (i in 0 until minOf(locations.length(), coords.size)) {
+            val item = locations.getJSONObject(i)
+            val current = item.optJSONObject("current")
+            val hourly = item.optJSONObject("hourly")
+            val probabilities = hourly?.optJSONArray("precipitation_probability")
+            val rainfall = hourly?.optJSONArray("precipitation")
+            var maxProbability = 0
+            var maxRain = 0.0
+            if (probabilities != null) for (j in 0 until probabilities.length()) maxProbability = maxOf(maxProbability, probabilities.optInt(j, 0))
+            if (rainfall != null) for (j in 0 until rainfall.length()) maxRain = maxOf(maxRain, rainfall.optDouble(j, 0.0))
+            val distance = kotlin.math.sqrt(
+                kotlin.math.pow((coords[i].first - centerLat) * 111.0, 2.0) +
+                    kotlin.math.pow((coords[i].second - centerLon) * 111.0 * kotlin.math.cos(Math.toRadians(centerLat)), 2.0)
+            )
+            output.add(NearbyForecast(
+                label = if (i == 12) "Anda" else labels[i],
+                distanceKm = distance,
+                probability = maxProbability,
+                rainMm = maxRain,
+                temperature = current?.optDouble("temperature_2m", 0.0)?.toInt() ?: 0,
+                wind = current?.optDouble("wind_speed_10m", 0.0)?.toInt() ?: 0
+            ))
+        }
+        return output
+    }
+
     private fun findBmkgWarning(place: String): String? {
         val xml = get("https://www.bmkg.go.id/alerts/nowcast/id")
         val lower = xml.lowercase(Locale.ROOT)
