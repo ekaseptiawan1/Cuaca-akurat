@@ -43,9 +43,10 @@ import java.util.Date
 import java.util.Locale
 
 private val Navy = Color(0xFF102A43)
-private val Blue = Color(0xFF1677FF)
-private val Sky = Color(0xFFEAF4FF)
-private val Muted = Color(0xFF627D98)
+private val Blue = Color(0xFF2878E8)
+private val Sky = Color(0xFFEAF3FF)
+private val Muted = Color(0xFF718096)
+private val Page = Color(0xFFF3F6FB)
 
 data class RainPoint(val time: String, val amount: Double)
 data class NearbyForecast(val label: String, val distanceKm: Double, val probability: Int, val rainMm: Double, val temperature: Int, val wind: Int)
@@ -121,13 +122,14 @@ private fun WeatherScreen(context: Context) {
     }
     LaunchedEffect(Unit) { refresh() }
 
-    Surface(color = Color(0xFFF4F8FC), modifier = Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Surface(color = Page, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Column {
-                        Text("CUACA AKURAT", color = Blue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        Text("Pantau hujan lebih awal", color = Navy, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                        Text("CUACA AKURAT", color = Blue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                        Text("Cuaca hari ini", color = Navy, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text("Pantau kondisi dan potensi hujan di sekitar", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     IconButton(onClick = { refresh() }) { Icon(Icons.Default.Refresh, "Perbarui", tint = Blue) }
                 }
@@ -140,7 +142,7 @@ private fun WeatherScreen(context: Context) {
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (monitoring) "Pemantauan otomatis aktif" else "Pemantauan otomatis nonaktif", color = Navy, fontWeight = FontWeight.Bold)
                         Text("Saat aktif, aplikasi memeriksa cuaca berkala dan mengikuti pembaruan lokasi di latar belakang. Android dapat membatasi proses saat hemat baterai.", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -161,12 +163,13 @@ private fun WeatherScreen(context: Context) {
             error?.let { msg -> item { Text(msg, color = Color(0xFFB42318)) } }
             weather?.let { w ->
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Navy), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("KONDISI SEKARANG", color = Color(0xFFB9D8FF), style = MaterialTheme.typography.labelMedium)
-                            Text("${w.temp}°", color = Color.White, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
-                            Text("Terasa seperti ${w.feels}°C  •  Kelembapan ${w.humidity}%", color = Color.White)
-                            Text("Angin ${w.wind} km/j • Awan ${w.cloud}%", color = Color(0xFFD8E9FF))
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1767D2)), shape = RoundedCornerShape(30.dp), elevation = CardDefaults.cardElevation(defaultElevation = 5.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("KONDISI SEKARANG  •  ${w.place.uppercase()}", color = Color(0xFFD8E9FF), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text("☀  ${w.temp}°", color = Color.White, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.ExtraBold)
+                            Text("Terasa seperti ${w.feels}°C", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Kelembapan ${w.humidity}%  •  Angin ${w.wind} km/j", color = Color(0xFFE2EEFF))
+                            Text("Tutupan awan ${w.cloud}%", color = Color(0xFFD8E9FF))
                             Text("Diperbarui: ${w.updated}", color = Color(0xFFB9D8FF), style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -240,7 +243,7 @@ private fun WeatherScreen(context: Context) {
                         }
                     }
                     Text("POTENSI HUJAN 3 JAM KE DEPAN", color = Navy, fontWeight = FontWeight.Bold)
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(24.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (w.points.isEmpty()) Text("Data interval 15 menit tidak tersedia untuk lokasi ini.", color = Muted)
                             w.points.forEach { p ->
