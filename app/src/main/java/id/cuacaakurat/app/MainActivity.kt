@@ -1,0 +1,253 @@
+package id.cuacaakurat.app
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val Navy = Color(0xFF102A43)
+private val Blue = Color(0xFF1677FF)
+private val Sky = Color(0xFFEAF4FF)
+private val Muted = Color(0xFF627D98)
+
+data class RainPoint(val time: String, val amount: Double)
+data class Weather(
+    val place: String, val temp: Int, val feels: Int, val humidity: Int,
+    val wind: Int, val cloud: Int, val currentRain: Double,
+    val nextRainMinutes: Int?, val nextRainAmount: Double,
+    val hourlyProbability: Int, val points: List<RainPoint>,
+    val updated: String, val warning: String?
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        createChannel()
+        setContent { WeatherScreen(this) }
+    }
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel("rain_alerts", "Peringatan Hujan", NotificationManager.IMPORTANCE_HIGH)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+}
+
+@Composable
+private fun WeatherScreen(context: Context) {
+    var weather by remember { mutableStateOf<Weather?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var place by remember { mutableStateOf("Lokasi Anda") }
+    var lat by remember { mutableDoubleStateOf(-6.2088) }
+    var lon by remember { mutableDoubleStateOf(106.8456) }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        scope.launch {
+            loading = true; error = null
+            try {
+                weather = withContext(Dispatchers.IO) { WeatherApi.load(lat, lon, place) }
+                weather?.let { showRainNotification(context, it) }
+            } catch (e: Exception) { error = "Tidak dapat memuat cuaca. Periksa internet lalu coba lagi." }
+            loading = false
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            try {
+                client.lastLocation.addOnSuccessListener { loc ->
+                    if (loc != null) {
+                        lat = loc.latitude; lon = loc.longitude
+                        scope.launch {
+                            place = withContext(Dispatchers.IO) {
+                                try { Geocoder(context, Locale("id", "ID")).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.subAdminArea
+                                    ?: Geocoder(context, Locale("id", "ID")).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.locality ?: "Lokasi Anda"
+                                } catch (_: Exception) { "Lokasi Anda" }
+                            }
+                            refresh()
+                        }
+                    } else refresh()
+                }
+            } catch (_: SecurityException) { refresh() }
+        } else refresh()
+    }
+    LaunchedEffect(Unit) { refresh() }
+
+    Surface(color = Color(0xFFF4F8FC), modifier = Modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        Text("CUACA AKURAT", color = Blue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("Pantau hujan lebih awal", color = Navy, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    }
+                    IconButton(onClick = { refresh() }) { Icon(Icons.Default.Refresh, "Perbarui", tint = Blue) }
+                }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocationOn, null, tint = Blue)
+                    Text(place, color = Muted, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text("Pakai lokasi saya") }
+                }
+            }
+            if (loading && weather == null) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+            error?.let { msg -> item { Text(msg, color = Color(0xFFB42318)) } }
+            weather?.let { w ->
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Navy), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("KONDISI SEKARANG", color = Color(0xFFB9D8FF), style = MaterialTheme.typography.labelMedium)
+                            Text("${w.temp}°", color = Color.White, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+                            Text("Terasa seperti ${w.feels}°C  •  Kelembapan ${w.humidity}%", color = Color.White)
+                            Text("Angin ${w.wind} km/j • Awan ${w.cloud}%", color = Color(0xFFD8E9FF))
+                            Text("Diperbarui: ${w.updated}", color = Color(0xFFB9D8FF), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                item {
+                    val imminent = w.nextRainMinutes != null && w.nextRainMinutes <= 60
+                    Card(colors = CardDefaults.cardColors(containerColor = if (imminent) Color(0xFFFFF0E8) else Sky), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (imminent) Icons.Default.Warning else Icons.Default.LocationOn, null, tint = if (imminent) Color(0xFFC2410C) else Blue)
+                                Spacer(Modifier.width(8.dp))
+                                Text("PERINGATAN HUJAN", color = Navy, fontWeight = FontWeight.Bold)
+                            }
+                            if (w.nextRainMinutes != null) {
+                                Text(if (w.nextRainMinutes <= 60) "Potensi hujan dalam sekitar ${w.nextRainMinutes} menit" else "Potensi hujan terdeteksi", color = Navy, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("Estimasi presipitasi: ${"%.1f".format(w.nextRainAmount)} mm • Probabilitas per jam: ${w.hourlyProbability}%", color = Muted)
+                            } else {
+                                Text("Belum ada sinyal hujan dalam data 3 jam ke depan.", color = Navy, style = MaterialTheme.typography.titleMedium)
+                                Text("Tetap pantau perubahan awan dan peringatan BMKG.", color = Muted)
+                            }
+                            w.warning?.let { Text("BMKG: $it", color = Color(0xFF9A3412), fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                }
+                item {
+                    Text("POTENSI HUJAN 3 JAM KE DEPAN", color = Navy, fontWeight = FontWeight.Bold)
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (w.points.isEmpty()) Text("Data interval 15 menit tidak tersedia untuk lokasi ini.", color = Muted)
+                            w.points.forEach { p ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(p.time, color = Muted, modifier = Modifier.width(58.dp))
+                                    LinearProgressIndicator(progress = { (p.amount / 5.0).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.weight(1f).height(8.dp), color = Blue, trackColor = Sky)
+                                    Text(" ${"%.1f".format(p.amount)} mm", color = Navy, modifier = Modifier.width(65.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text("SUMBER & METODOLOGI", color = Navy, fontWeight = FontWeight.Bold)
+                    Text("Prakiraan model Open-Meteo (data multi-model) dan peringatan dini BMKG. Data 15-menit di luar wilayah model beresolusi tinggi dapat berupa interpolasi, bukan radar hujan langsung. Waktu kedatangan hujan adalah estimasi, bukan jaminan.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            item {
+                Button(onClick = { refresh() }, enabled = !loading, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                    if (loading) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("Perbarui cuaca")
+                }
+            }
+        }
+    }
+}
+
+private object WeatherApi {
+    private fun get(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 12000; c.readTimeout = 12000
+        return try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
+    }
+    fun load(lat: Double, lon: Double, place: String): Weather {
+        val query = "latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,cloud_cover,wind_speed_10m&hourly=precipitation_probability,precipitation&minutely_15=precipitation&forecast_minutely_15=12&forecast_hours=3&timezone=auto"
+        val json = JSONObject(get("https://api.open-meteo.com/v1/forecast?$query"))
+        val current = json.getJSONObject("current")
+        val hourly = json.getJSONObject("hourly")
+        val probability = hourly.getJSONArray("precipitation_probability")
+        val hourlyRain = hourly.getJSONArray("precipitation")
+        val prob = if (probability.length() > 0 && !probability.isNull(0)) probability.optInt(0) else 0
+        val minutely = json.optJSONObject("minutely_15")
+        val times = minutely?.optJSONArray("time")
+        val rain = minutely?.optJSONArray("precipitation")
+        val points = mutableListOf<RainPoint>()
+        var next: Int? = null
+        var nextAmount = 0.0
+        if (times != null && rain != null) {
+            for (i in 0 until minOf(times.length(), rain.length(), 12)) {
+                val amount = rain.optDouble(i, 0.0)
+                val time = times.optString(i)
+                val short = if (time.length >= 16) time.substring(11, 16) else time
+                points.add(RainPoint(short, amount))
+                if (next == null && amount >= 0.1) { next = (i + 1) * 15; nextAmount = amount }
+            }
+        }
+        val warning = try { findBmkgWarning(place) } catch (_: Exception) { null }
+        return Weather(place, current.optDouble("temperature_2m").toInt(), current.optDouble("apparent_temperature").toInt(),
+            current.optInt("relative_humidity_2m"), current.optDouble("wind_speed_10m").toInt(),
+            current.optInt("cloud_cover"), current.optDouble("precipitation"), next, nextAmount, prob,
+            points, SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date()), warning)
+    }
+    private fun findBmkgWarning(place: String): String? {
+        val xml = get("https://www.bmkg.go.id/alerts/nowcast/id")
+        val lower = xml.lowercase(Locale.ROOT)
+        val key = place.lowercase(Locale.ROOT).split(" ").firstOrNull()?.takeIf { it.length > 3 } ?: return null
+        if (!lower.contains(key)) return null
+        val start = lower.indexOf(key)
+        val excerpt = xml.substring(maxOf(0, start - 100), minOf(xml.length, start + 260))
+            .replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
+        return excerpt.takeIf { it.isNotBlank() }?.take(220)
+    }
+}
+
+private fun showRainNotification(context: Context, w: Weather) {
+    val minutes = w.nextRainMinutes ?: return
+    if (minutes > 60) return
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    val text = "Potensi hujan di ${w.place} sekitar ${minutes} menit lagi. Siapkan perlindungan hujan."
+    val notification = NotificationCompat.Builder(context, "rain_alerts")
+        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Peringatan hujan dini")
+        .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).build()
+    context.getSystemService(NotificationManager::class.java).notify(101, notification)
+}
