@@ -194,7 +194,7 @@ private fun WeatherScreen(context: Context) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("PETA POTENSI HUJAN DI SEKITAR", color = Navy, fontWeight = FontWeight.Bold)
-                        Text("Pantauan 25 titik dalam radius sekitar 6 km dari lokasi Anda. Pilih titik untuk melihat peluang hujan, curah hujan, suhu, dan angin.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Pantauan 25 titik pada area sekitar 12 × 12 km, dengan jarak antar titik sekitar 3 km dari lokasi Anda. Pilih titik untuk melihat peluang hujan, curah hujan, suhu, dan angin.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         if (nearby.isEmpty()) {
                             Text("Data wilayah sekitar belum tersedia. Tekan Perbarui cuaca.", color = Muted)
                         } else {
@@ -313,11 +313,11 @@ internal object WeatherApi {
     fun loadNearby(centerLat: Double, centerLon: Double): List<NearbyForecast> {
         // 5x5 grid, approximately 3 km between points, centered on the user's location.
         val labels = listOf(
-            "Barat Laut", "Utara", "Utara", "Utara", "Timur Laut",
-            "Barat", "Barat Laut", "Utara", "Timur Laut", "Timur",
-            "Barat", "Barat", "Anda", "Timur", "Timur",
+            "Barat Daya", "Selatan", "Selatan", "Selatan", "Tenggara",
             "Barat Daya", "Barat", "Selatan", "Timur", "Tenggara",
-            "Barat Daya", "Selatan", "Selatan", "Selatan", "Tenggara"
+            "Barat", "Barat", "Anda", "Timur", "Timur",
+            "Barat Laut", "Barat", "Utara", "Timur", "Timur Laut",
+            "Barat Laut", "Utara", "Utara", "Utara", "Timur Laut"
         )
         val coords = mutableListOf<Pair<Double, Double>>()
         for (row in -2..2) for (col in -2..2) {
