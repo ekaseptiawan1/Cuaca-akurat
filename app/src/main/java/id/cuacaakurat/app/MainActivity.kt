@@ -29,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.google.android.gms.location.LocationServices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +43,7 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 private val Navy = Color(0xFF102A43)
 private val Blue = Color(0xFF1677FF)
@@ -59,6 +63,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createChannel()
+        val check = PeriodicWorkRequestBuilder<RainCheckWorker>(15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork("rain-check", ExistingPeriodicWorkPolicy.UPDATE, check)
         setContent { WeatherScreen(this) }
     }
     private fun createChannel() {
@@ -82,6 +88,7 @@ private fun WeatherScreen(context: Context) {
     fun refresh() {
         scope.launch {
             loading = true; error = null
+            context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putString("place", place).putString("lat", lat.toString()).putString("lon", lon.toString()).apply()
             try {
                 weather = withContext(Dispatchers.IO) { WeatherApi.load(lat, lon, place) }
                 weather?.let { showRainNotification(context, it) }
@@ -126,7 +133,7 @@ private fun WeatherScreen(context: Context) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.LocationOn, null, tint = Blue)
                     Text(place, color = Muted, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text("Pakai lokasi saya") }
+                    TextButton(onClick = { permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)) }) { Text("Pakai lokasi saya") }
                 }
             }
             if (loading && weather == null) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
@@ -193,7 +200,7 @@ private fun WeatherScreen(context: Context) {
     }
 }
 
-private object WeatherApi {
+internal object WeatherApi {
     private fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 12000; c.readTimeout = 12000
@@ -240,7 +247,7 @@ private object WeatherApi {
     }
 }
 
-private fun showRainNotification(context: Context, w: Weather) {
+internal fun showRainNotification(context: Context, w: Weather) {
     val minutes = w.nextRainMinutes ?: return
     if (minutes > 60) return
     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
