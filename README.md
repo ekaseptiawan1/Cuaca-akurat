@@ -33,3 +33,13 @@ Dari Android Studio: **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
 ## Lisensi dan atribusi
 Open-Meteo data is licensed under CC BY 4.0; see https://open-meteo.com/en/features#terms.
 Data peringatan dini cuaca BMKG ditampilkan dengan atribusi **BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)**.
+
+
+## Pemantauan otomatis di latar belakang
+- Tekan **Aktifkan pemantauan otomatis** di aplikasi untuk memulai foreground location service.
+- Selama aktif, Android menampilkan notifikasi permanen **Cuaca Akurat berjalan**. Layanan mengambil pembaruan lokasi berkala dan memeriksa data cuaca sekitar setiap 10 menit.
+- Tekan **Hentikan pemantauan** untuk mematikan layanan.
+- Izin lokasi dan notifikasi harus diberikan. Mulai layanan saat aplikasi terlihat; Android membatasi cara layanan lokasi dapat dimulai dari latar belakang.
+- Untuk pemantauan yang lebih konsisten, izinkan aplikasi berjalan tanpa pembatasan baterai di pengaturan Android/perangkat.
+- Setelah perangkat restart, pengguna perlu membuka aplikasi dan mengaktifkan pemantauan lagi. Android/OEM dapat menghentikan layanan, menunda jaringan, atau membatasi lokasi; tidak ada jaminan pembaruan per detik.
+- Prakiraan sumber data tidak selalu berubah setiap kali aplikasi meminta data. Interval pengecekan 10 menit bukan berarti model cuaca diperbarui setiap 10 menit.
