@@ -64,6 +64,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createChannel()
+        // Pulihkan pemantauan yang sebelumnya diaktifkan pengguna.
+        // Layanan foreground berjalan terpisah dari layar aplikasi.
+        val prefs = getSharedPreferences("weather", Context.MODE_PRIVATE)
+        val monitoringEnabled = prefs.getBoolean("monitoring", false)
+        val locationGranted =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val notificationGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (monitoringEnabled && locationGranted && notificationGranted) {
+            ContextCompat.startForegroundService(this, Intent(this, WeatherMonitorService::class.java))
+        }
         setContent { WeatherScreen(this) }
     }
     private fun createChannel() {
