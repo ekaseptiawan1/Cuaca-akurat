@@ -198,7 +198,11 @@ class WeatherMonitorService : Service() {
     companion object {
         const val ACTION_STOP = "id.cuacaakurat.app.STOP_MONITOR"
         private const val CHANNEL_ID = "monitor_service"
+        private const val LOCATION_CHANNEL_ID = "location_updates"
         private const val NOTIFICATION_ID = 7001
+        private const val LOCATION_NOTIFICATION_ID = 7002
+        private const val MOVE_THRESHOLD_KM = 1.2
+        private const val MOVEMENT_COOLDOWN_MS = 5 * 60 * 1000L
         private const val LOCATION_INTERVAL_MS = 5 * 60 * 1000L
         private const val FETCH_INTERVAL_MS = 10 * 60 * 1000L
     }
