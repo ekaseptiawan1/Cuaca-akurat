@@ -121,11 +121,17 @@ private fun WeatherScreen(context: Context) {
                 }
             } catch (_: SecurityException) { refresh() }
             if (startMonitoringAfterPermission) {
-                val startIntent = Intent(context, WeatherMonitorService::class.java)
-                context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putBoolean("monitoring", true)
-                    .putString("lat", lat.toString()).putString("lon", lon.toString()).putString("place", place).apply()
-                ContextCompat.startForegroundService(context, startIntent)
-                monitoring = true
+                val notificationGranted = Build.VERSION.SDK_INT < 33 ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                if (notificationGranted) {
+                    val startIntent = Intent(context, WeatherMonitorService::class.java)
+                    context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putBoolean("monitoring", true)
+                        .putString("lat", lat.toString()).putString("lon", lon.toString()).putString("place", place).apply()
+                    ContextCompat.startForegroundService(context, startIntent)
+                    monitoring = true
+                } else {
+                    error = "Izin notifikasi diperlukan agar informasi cuaca saat berpindah lokasi dapat ditampilkan."
+                }
                 startMonitoringAfterPermission = false
             }
         } else {
@@ -164,7 +170,11 @@ private fun WeatherScreen(context: Context) {
                             val intent = Intent(context, WeatherMonitorService::class.java)
                             if (monitoring) { intent.action = WeatherMonitorService.ACTION_STOP; context.startService(intent); monitoring = false; context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putBoolean("monitoring", false).apply() }
                             else {
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                                val locationGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                val notificationGranted = Build.VERSION.SDK_INT < 33 ||
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                                if (locationGranted && notificationGranted) {
                                     context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putBoolean("monitoring", true).putString("lat", lat.toString()).putString("lon", lon.toString()).putString("place", place).apply()
                                     ContextCompat.startForegroundService(context, intent); monitoring = true
                                 } else {
