@@ -56,7 +56,8 @@ data class Weather(
     val wind: Int, val cloud: Int, val currentRain: Double,
     val nextRainMinutes: Int?, val nextRainAmount: Double,
     val hourlyProbability: Int, val points: List<RainPoint>,
-    val updated: String, val warning: String?
+    val updated: String, val warning: String?, val uv: Double, val heatForecast: Int,
+    val forecastFeels: Int, val heatRisk: String
 )
 
 class MainActivity : ComponentActivity() {
