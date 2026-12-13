@@ -87,6 +87,7 @@ class WeatherMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("weather", MODE_PRIVATE).edit().putBoolean("monitoring", false).apply()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -164,8 +165,15 @@ class WeatherMonitorService : Service() {
         handler.removeCallbacks(fallbackCheck)
         try { fused.removeLocationUpdates(locationCallback) } catch (_: Exception) { }
         scope.cancel()
-        getSharedPreferences("weather", MODE_PRIVATE).edit().putBoolean("monitoring", false).apply()
+        // Jangan menghapus status monitoring saat Android menghentikan proses.
+        // START_STICKY memungkinkan Android mencoba membuat ulang layanan.
         super.onDestroy()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Saat pengguna menutup kartu aplikasi dari Recent Apps, layanan foreground
+        // tetap berjalan dengan notifikasi permanen.
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
