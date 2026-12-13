@@ -171,7 +171,16 @@ private fun WeatherScreen(context: Context) {
                     }
                 }
                 item {
-                    Text("POTENSI PANAS 1 JAM KE DEPAN", color = Navy, fontWeight = FontWeight.Bold)\n                    Card(colors = CardDefaults.cardColors(containerColor = if (w.heatRisk == "Tinggi" || w.heatRisk == "Ekstrem") Color(0xFFFFF0E8) else Color(0xFFFFF8E7)), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {\n                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {\n                            Text("Terasa ${w.forecastFeels}°C • suhu ${w.heatForecast}°C", color = Navy, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)\n                            Text("Risiko panas: ${w.heatRisk} • Indeks UV: ${"%.1f".format(w.uv)}", color = Muted)\n                            Text(when (w.heatRisk) { "Ekstrem" -> "Hindari aktivitas luar ruangan. Cari tempat teduh dan cukup minum."; "Tinggi" -> "Batasi aktivitas berat di luar, gunakan pelindung matahari dan minum air."; "Sedang" -> "Gunakan pelindung matahari jika beraktivitas di luar."; else -> "Risiko panas relatif rendah berdasarkan prakiraan saat ini." }, color = Navy)\n                            Text("Estimasi berdasarkan prakiraan per jam, bukan pengukuran suhu setiap 15 menit.", color = Muted, style = MaterialTheme.typography.bodySmall)\n                        }\n                    }\n                    Text("POTENSI HUJAN 3 JAM KE DEPAN", color = Navy, fontWeight = FontWeight.Bold)
+                    Text("POTENSI PANAS 1 JAM KE DEPAN", color = Navy, fontWeight = FontWeight.Bold)
+                    Card(colors = CardDefaults.cardColors(containerColor = if (w.heatRisk == "Tinggi" || w.heatRisk == "Ekstrem") Color(0xFFFFF0E8) else Color(0xFFFFF8E7)), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Terasa ${w.forecastFeels}°C • suhu ${w.heatForecast}°C", color = Navy, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("Risiko panas: ${w.heatRisk} • Indeks UV: ${"%.1f".format(w.uv)}", color = Muted)
+                            Text(when (w.heatRisk) { "Ekstrem" -> "Hindari aktivitas luar ruangan. Cari tempat teduh dan cukup minum."; "Tinggi" -> "Batasi aktivitas berat di luar, gunakan pelindung matahari dan minum air."; "Sedang" -> "Gunakan pelindung matahari jika beraktivitas di luar."; else -> "Risiko panas relatif rendah berdasarkan prakiraan saat ini." }, color = Navy)
+                            Text("Estimasi berdasarkan prakiraan per jam, bukan pengukuran suhu setiap 15 menit.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text("POTENSI HUJAN 3 JAM KE DEPAN", color = Navy, fontWeight = FontWeight.Bold)
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (w.points.isEmpty()) Text("Data interval 15 menit tidak tersedia untuk lokasi ini.", color = Muted)
@@ -212,7 +221,14 @@ internal object WeatherApi {
         val current = json.getJSONObject("current")
         val hourly = json.getJSONObject("hourly")
         val probability = hourly.getJSONArray("precipitation_probability")
-        val hourlyRain = hourly.getJSONArray("precipitation")\n        val forecastTemp = hourly.optJSONArray("temperature_2m")\n        val forecastFeelsArray = hourly.optJSONArray("apparent_temperature")\n        val forecastUv = hourly.optJSONArray("uv_index")\n        val heatTemp = forecastTemp?.optDouble(0, current.optDouble("temperature_2m")) ?: current.optDouble("temperature_2m")\n        val heatFeels = forecastFeelsArray?.optDouble(0, current.optDouble("apparent_temperature")) ?: current.optDouble("apparent_temperature")\n        val uv = current.optDouble("uv_index", forecastUv?.optDouble(0, 0.0) ?: 0.0)\n        val heatRisk = when { heatFeels >= 40 || uv >= 11 -> "Ekstrem"; heatFeels >= 35 || uv >= 8 -> "Tinggi"; heatFeels >= 32 || uv >= 6 -> "Sedang"; else -> "Rendah" }
+        val hourlyRain = hourly.getJSONArray("precipitation")
+        val forecastTemp = hourly.optJSONArray("temperature_2m")
+        val forecastFeelsArray = hourly.optJSONArray("apparent_temperature")
+        val forecastUv = hourly.optJSONArray("uv_index")
+        val heatTemp = forecastTemp?.optDouble(0, current.optDouble("temperature_2m")) ?: current.optDouble("temperature_2m")
+        val heatFeels = forecastFeelsArray?.optDouble(0, current.optDouble("apparent_temperature")) ?: current.optDouble("apparent_temperature")
+        val uv = current.optDouble("uv_index", forecastUv?.optDouble(0, 0.0) ?: 0.0)
+        val heatRisk = when { heatFeels >= 40 || uv >= 11 -> "Ekstrem"; heatFeels >= 35 || uv >= 8 -> "Tinggi"; heatFeels >= 32 || uv >= 6 -> "Sedang"; else -> "Rendah" }
         val prob = if (probability.length() > 0 && !probability.isNull(0)) probability.optInt(0) else 0
         val minutely = json.optJSONObject("minutely_15")
         val times = minutely?.optJSONArray("time")
@@ -247,7 +263,17 @@ internal object WeatherApi {
     }
 }
 
-internal fun showHeatNotification(context: Context, w: Weather) {\n    if (w.heatRisk != "Tinggi" && w.heatRisk != "Ekstrem") return\n    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return\n    val text = "Risiko panas ${w.heatRisk.lowercase()} di ${w.place}. Suhu terasa diperkirakan ${w.forecastFeels}°C; UV ${"%.1f".format(w.uv)}."\n    val notification = NotificationCompat.Builder(context, "heat_alerts").setSmallIcon(android.R.drawable.ic_dialog_info)\n        .setContentTitle("Peringatan cuaca panas").setContentText(text)\n        .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).build()\n    context.getSystemService(NotificationManager::class.java).notify(102, notification)\n}\n\ninternal fun showRainNotification(context: Context, w: Weather) {
+internal fun showHeatNotification(context: Context, w: Weather) {
+    if (w.heatRisk != "Tinggi" && w.heatRisk != "Ekstrem") return
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    val text = "Risiko panas ${w.heatRisk.lowercase()} di ${w.place}. Suhu terasa diperkirakan ${w.forecastFeels}°C; UV ${"%.1f".format(w.uv)}."
+    val notification = NotificationCompat.Builder(context, "heat_alerts").setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Peringatan cuaca panas").setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).build()
+    context.getSystemService(NotificationManager::class.java).notify(102, notification)
+}
+
+internal fun showRainNotification(context: Context, w: Weather) {
     val minutes = w.nextRainMinutes ?: return
     if (minutes > 60) return
     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
