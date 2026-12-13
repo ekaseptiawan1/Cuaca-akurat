@@ -87,6 +87,7 @@ private fun WeatherScreen(context: Context) {
     var lat by remember { mutableDoubleStateOf(-6.2088) }
     var lon by remember { mutableDoubleStateOf(106.8456) }
     var monitoring by remember { mutableStateOf(context.getSharedPreferences("weather", Context.MODE_PRIVATE).getBoolean("monitoring", false)) }
+    var startMonitoringAfterPermission by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -119,7 +120,18 @@ private fun WeatherScreen(context: Context) {
                     } else refresh()
                 }
             } catch (_: SecurityException) { refresh() }
-        } else refresh()
+            if (startMonitoringAfterPermission) {
+                val startIntent = Intent(context, WeatherMonitorService::class.java)
+                context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putBoolean("monitoring", true)
+                    .putString("lat", lat.toString()).putString("lon", lon.toString()).putString("place", place).apply()
+                ContextCompat.startForegroundService(context, startIntent)
+                monitoring = true
+                startMonitoringAfterPermission = false
+            }
+        } else {
+            startMonitoringAfterPermission = false
+            refresh()
+        }
     }
     LaunchedEffect(Unit) { refresh() }
 
@@ -146,7 +158,8 @@ private fun WeatherScreen(context: Context) {
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (monitoring) "Pemantauan otomatis aktif" else "Pemantauan otomatis nonaktif", color = Navy, fontWeight = FontWeight.Bold)
-                        Text("Saat aktif, aplikasi memeriksa cuaca berkala dan mengikuti pembaruan lokasi di latar belakang. Android dapat membatasi proses saat hemat baterai.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Saat aktif, aplikasi memeriksa cuaca setiap 10 menit dan memantau lokasi sekitar setiap 5 menit. Jika berpindah minimal 1,2 km, aplikasi memberi info arah (utara, selatan, timur, barat, dan diagonal), nama area, suhu, serta potensi hujan. Android dapat membatasi proses saat hemat baterai.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Izin yang diperlukan: lokasi (presisi disarankan) dan notifikasi. Izin lokasi latar belakang terpisah tidak diminta; pemantauan berjalan sebagai layanan foreground dengan notifikasi permanen selama Anda mengaktifkannya.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         Button(onClick = {
                             val intent = Intent(context, WeatherMonitorService::class.java)
                             if (monitoring) { intent.action = WeatherMonitorService.ACTION_STOP; context.startService(intent); monitoring = false; context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putBoolean("monitoring", false).apply() }
@@ -154,7 +167,10 @@ private fun WeatherScreen(context: Context) {
                                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                                     context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit().putBoolean("monitoring", true).putString("lat", lat.toString()).putString("lon", lon.toString()).putString("place", place).apply()
                                     ContextCompat.startForegroundService(context, intent); monitoring = true
-                                } else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
+                                } else {
+                                    startMonitoringAfterPermission = true
+                                    permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
+                                }
                             }
                         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (monitoring) Color(0xFFB42318) else Blue)) { Text(if (monitoring) "Hentikan pemantauan" else "Aktifkan pemantauan otomatis") }
                     }
