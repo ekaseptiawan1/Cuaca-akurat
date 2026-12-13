@@ -91,7 +91,12 @@ class WeatherMonitorService : Service() {
         scope.launch {
             try {
                 val p = getSharedPreferences("weather", MODE_PRIVATE)
-                val place = p.getString("place", "Lokasi Anda") ?: "Lokasi Anda"
+                val place = try {
+                    Geocoder(this@WeatherMonitorService, Locale("id", "ID")).getFromLocation(lat, lon, 1)?.firstOrNull()?.subAdminArea
+                        ?: Geocoder(this@WeatherMonitorService, Locale("id", "ID")).getFromLocation(lat, lon, 1)?.firstOrNull()?.locality
+                        ?: p.getString("place", "Lokasi Anda") ?: "Lokasi Anda"
+                } catch (_: Exception) { p.getString("place", "Lokasi Anda") ?: "Lokasi Anda" }
+                p.edit().putString("place", place).apply()
                 val weather = WeatherApi.load(lat, lon, place)
                 showRainNotification(this@WeatherMonitorService, weather)
                 showHeatNotification(this@WeatherMonitorService, weather)
