@@ -345,8 +345,8 @@ internal object WeatherApi {
             if (probabilities != null) for (j in 0 until probabilities.length()) maxProbability = maxOf(maxProbability, probabilities.optInt(j, 0))
             if (rainfall != null) for (j in 0 until rainfall.length()) maxRain = maxOf(maxRain, rainfall.optDouble(j, 0.0))
             val distance = kotlin.math.sqrt(
-                kotlin.math.pow((coords[i].first - centerLat) * 111.0, 2.0) +
-                    kotlin.math.pow((coords[i].second - centerLon) * 111.0 * kotlin.math.cos(Math.toRadians(centerLat)), 2.0)
+                ((coords[i].first - centerLat) * 111.0).pow(2.0) +
+                    ((coords[i].second - centerLon) * 111.0 * kotlin.math.cos(Math.toRadians(centerLat))).pow(2.0)
             )
             output.add(NearbyForecast(
                 label = if (i == 12) "Anda" else labels[i],
