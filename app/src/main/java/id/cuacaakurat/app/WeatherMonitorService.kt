@@ -38,6 +38,7 @@ class WeatherMonitorService : Service() {
     private var lastMovementAlertAt = 0L
     private var lastMovementLat: Double? = null
     private var lastMovementLon: Double? = null
+    private var lastMovementRegion: String? = null
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -48,14 +49,14 @@ class WeatherMonitorService : Service() {
             if (lastMovementLat == null || lastMovementLon == null) {
                 lastMovementLat = loc.latitude
                 lastMovementLon = loc.longitude
+                lastMovementRegion = "Pusat"
             }
             val distance = distanceKm(lastMovementLat!!, lastMovementLon!!, loc.latitude, loc.longitude)
-            val direction = if (distance >= MOVE_THRESHOLD_KM && now - lastMovementAlertAt >= MOVEMENT_COOLDOWN_MS) {
+            val region = if (distance < MOVE_THRESHOLD_KM) "Pusat" else
                 directionName(loc.latitude - lastMovementLat!!, loc.longitude - lastMovementLon!!)
-            } else null
+            val direction = if (region != lastMovementRegion && now - lastMovementAlertAt >= MOVEMENT_COOLDOWN_MS) region else null
             if (direction != null) {
-                lastMovementLat = loc.latitude
-                lastMovementLon = loc.longitude
+                lastMovementRegion = region
                 lastMovementAlertAt = now
                 lastFetchAt = now
                 checkWeather(loc.latitude, loc.longitude, direction, distance)
