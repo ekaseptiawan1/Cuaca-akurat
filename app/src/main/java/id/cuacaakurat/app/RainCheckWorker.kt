@@ -16,7 +16,7 @@ class RainCheckWorker(context: Context, params: WorkerParameters) : Worker(conte
         val place = prefs.getString("place", "Jakarta") ?: "Jakarta"
         return try {
             val weather = WeatherApi.load(lat, lon, place)
-            showRainNotification(applicationContext, weather)
+            showRainNotification(applicationContext, weather)\n            showHeatNotification(applicationContext, weather)
             Result.success()
         } catch (_: Exception) {
             Result.retry()
